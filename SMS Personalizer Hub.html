@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SMS Personalizer - iOS Quick Send</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS for parsing Excel/CSV -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    /* Mobile optimization fixes */
+    body {
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased pb-28 md:pb-10">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="bg-blue-600 text-white p-2 rounded-xl flex items-center justify-center shadow-md shadow-blue-200">
+          <i data-lucide="message-square" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-slate-900 text-lg leading-tight">SMS Personalizer</h1>
+          <p class="text-xs text-slate-500 font-medium">iOS Safari & Mobile Bulk Sender</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-6xl mx-auto px-4 py-6 flex-grow w-full space-y-6">
+
+    <!-- Step 1: File Upload Section -->
+    <section class="bg-white rounded-2xl p-5 md:p-6 shadow-sm border border-slate-200/80 transition-all">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center space-x-2">
+          <span class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">1</span>
+          <h2 class="font-bold text-slate-800">Upload Excel or CSV File</h2>
+        </div>
+        <span id="fileStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 font-medium hidden">
+          No file loaded
+        </span>
+      </div>
+
+      <!-- Drag & Drop Zone -->
+      <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/50 hover:bg-blue-50/30 rounded-xl p-6 md:p-8 text-center cursor-pointer transition-all duration-200">
+        <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" class="hidden" />
+        <div class="flex flex-col items-center justify-center space-y-3">
+          <div class="p-3 bg-white rounded-full shadow-sm text-blue-600">
+            <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+          </div>
+          <div>
+            <p class="text-sm font-semibold text-slate-700">Click to upload or drag & drop</p>
+            <p class="text-xs text-slate-400 mt-1">Supports Excel (.xlsx, .xls) and CSV (.csv)</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- File Details summary when loaded -->
+      <div id="fileSummary" class="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-xl flex items-center justify-between hidden">
+        <div class="flex items-center space-x-3 overflow-hidden">
+          <i data-lucide="file-spreadsheet" class="w-6 h-6 text-blue-600 flex-shrink-0"></i>
+          <div class="truncate">
+            <p id="fileNameText" class="text-xs font-bold text-blue-900 truncate">data.xlsx</p>
+            <p id="fileRowCountText" class="text-[11px] text-blue-700">0 contacts loaded</p>
+          </div>
+        </div>
+        <button id="removeFileBtn" class="p-1.5 text-blue-500 hover:text-red-600 hover:bg-white/60 rounded-lg transition-colors">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- Step 2: Mapping & Template Config (Visible after upload) -->
+    <section id="configSection" class="bg-white rounded-2xl p-5 md:p-6 shadow-sm border border-slate-200/80 space-y-6 hidden">
+      
+      <!-- Section Title -->
+      <div class="flex items-center space-x-2 border-b border-slate-100 pb-3">
+        <span class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">2</span>
+        <h2 class="font-bold text-slate-800">Map Fields & Draft Template</h2>
+      </div>
+
+      <!-- Available Placeholder Tags -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+          Insert Dynamic Tags
+        </label>
+        <div id="tagChipsContainer" class="flex flex-wrap gap-2">
+          <!-- Tag chips rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Message Template Box -->
+      <div>
+        <div class="flex justify-between items-center mb-2">
+          <label for="templateArea" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+            SMS Message Template
+          </label>
+          <div class="text-[11px] text-slate-500 font-medium space-x-2">
+            <span id="charCounter">0 chars</span>
+            <span>•</span>
+            <span id="segmentCounter">1 SMS segment</span>
+          </div>
+        </div>
+        <textarea id="templateArea" rows="8" placeholder="Enter your template..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all leading-relaxed">Hi, {Name}! This is Macky from Pru Life UK. 😊 We conducted a booth before and you're one of the people I've met!
+
+I’d like to offer you a FREE financial consultation to help you explore options for your retirement, children’s education, business continuity, and other financial goals.
+
+Would you be open to a quick consultation? We can discuss your current plans and explore options that fit your needs and budget. No pressure! 😊</textarea>
+      </div>
+
+      <!-- Live Preview Card -->
+      <div class="bg-slate-100 rounded-xl p-4 border border-slate-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+            <i data-lucide="eye" class="w-3.5 h-3.5"></i> Sample Preview (Contact #1)
+          </span>
+          <span id="previewRecipientName" class="text-xs font-semibold text-blue-600 truncate max-w-[150px]">--</span>
+        </div>
+        <div class="bg-white p-3.5 rounded-lg border border-slate-200/80 shadow-inner">
+          <p id="previewText" class="text-sm text-slate-800 whitespace-pre-wrap italic">Your message preview will appear here...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 3: Dispatcher & Contacts Table -->
+    <section id="dispatcherSection" class="bg-white rounded-2xl p-5 md:p-6 shadow-sm border border-slate-200/80 space-y-4 hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div class="flex items-center space-x-2">
+          <span class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">3</span>
+          <h2 class="font-bold text-slate-800">Recipients & Dispatcher</h2>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button id="exportCsvBtn" class="flex items-center space-x-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors">
+            <i data-lucide="file-output" class="w-3.5 h-3.5"></i>
+            <span>Export Log</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Search and Filter Bar -->
+      <div class="flex flex-col sm:flex-row gap-2">
+        <div class="relative flex-grow">
+          <i data-lucide="search" class="w-4 h-4 absolute left-3 top-3 text-slate-400"></i>
+          <input type="text" id="searchInput" placeholder="Search by name or number..." class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+        <div class="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+          <button data-filter="all" class="filter-btn bg-blue-600 text-white text-xs font-medium px-3 py-2 rounded-xl transition-colors">All</button>
+          <button data-filter="unsent" class="filter-btn bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium px-3 py-2 rounded-xl transition-colors">Unsent</button>
+          <button data-filter="sent" class="filter-btn bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium px-3 py-2 rounded-xl transition-colors">Sent</button>
+        </div>
+      </div>
+
+      <!-- Contacts Table Container -->
+      <div class="overflow-x-auto custom-scrollbar border border-slate-200 rounded-xl">
+        <table class="w-full text-left border-collapse min-w-[500px]">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              <th class="p-3">#</th>
+              <th class="p-3">Recipient</th>
+              <th class="p-3">Phone</th>
+              <th class="p-3 text-right">Status</th>
+            </tr>
+          </thead>
+          <tbody id="contactsTableBody" class="divide-y divide-slate-100 text-xs font-medium text-slate-700">
+            <!-- Rows rendered dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Sticky Mobile Bottom Bar (Optimized for fast iPhone workflow) -->
+  <div id="stickyBottomBar" class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3 z-40 shadow-lg transform transition-transform translate-y-full">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-3">
+      <div class="overflow-hidden">
+        <p class="text-[10px] uppercase tracking-wider font-bold text-slate-400">Next Recipient</p>
+        <p id="barNextName" class="text-sm font-bold text-slate-800 truncate">--</p>
+        <p id="barProgress" class="text-[11px] text-slate-500">0 of 0 sent</p>
+      </div>
+      <button id="barSendBtn" class="flex-shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-xl shadow-md shadow-emerald-200 flex items-center space-x-2 transition-transform active:scale-95">
+        <i data-lucide="send" class="w-4 h-4"></i>
+        <span>Send SMS</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- JavaScript Application Logic -->
+  <script>
+    // Application State
+    let parsedData = [];
+    let headers = [];
+    let phoneColumn = '';
+    let contactStatuses = {}; // index -> 'unsent' | 'sent' | 'skipped'
+    let currentFilter = 'all';
+    let activeIndexForSend = -1;
+
+    // DOM Elements
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileSummary = document.getElementById('fileSummary');
+    const fileNameText = document.getElementById('fileNameText');
+    const fileRowCountText = document.getElementById('fileRowCountText');
+    const removeFileBtn = document.getElementById('removeFileBtn');
+    const fileStatusBadge = document.getElementById('fileStatusBadge');
+
+    const configSection = document.getElementById('configSection');
+    const tagChipsContainer = document.getElementById('tagChipsContainer');
+    const templateArea = document.getElementById('templateArea');
+    const charCounter = document.getElementById('charCounter');
+    const segmentCounter = document.getElementById('segmentCounter');
+    const previewText = document.getElementById('previewText');
+    const previewRecipientName = document.getElementById('previewRecipientName');
+
+    const dispatcherSection = document.getElementById('dispatcherSection');
+    const contactsTableBody = document.getElementById('contactsTableBody');
+    const searchInput = document.getElementById('searchInput');
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const exportCsvBtn = document.getElementById('exportCsvBtn');
+
+    const stickyBottomBar = document.getElementById('stickyBottomBar');
+    const barNextName = document.getElementById('barNextName');
+    const barProgress = document.getElementById('barProgress');
+    const barSendBtn = document.getElementById('barSendBtn');
+
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // Event Listeners for File Handling
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', handleFileSelect);
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('border-blue-500', 'bg-blue-50/50');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('border-blue-500', 'bg-blue-50/50');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-blue-500', 'bg-blue-50/50');
+      if (e.dataTransfer.files.length) {
+        fileInput.files = e.dataTransfer.files;
+        handleFileSelect();
+      }
+    });
+
+    removeFileBtn.addEventListener('click', resetApp);
+
+    // Read and Parse Uploaded File
+    function handleFileSelect() {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const json = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+          if (json.length === 0) {
+            alert('The selected file contains no data.');
+            return;
+          }
+
+          parsedData = json;
+          headers = Object.keys(json[0]);
+          contactStatuses = {};
+          parsedData.forEach((_, idx) => contactStatuses[idx] = 'unsent');
+
+          // Update UI File Summary
+          fileNameText.innerText = file.name;
+          fileRowCountText.innerText = `${json.length} contacts loaded`;
+          dropZone.classList.add('hidden');
+          fileSummary.classList.remove('hidden');
+          fileStatusBadge.innerText = `${json.length} Rows Loaded`;
+          fileStatusBadge.classList.remove('hidden');
+
+          // Show Config & Dispatcher Sections
+          setupConfiguration();
+          configSection.classList.remove('hidden');
+          dispatcherSection.classList.remove('hidden');
+
+          renderTable();
+          updateStickyBar();
+        } catch (err) {
+          alert('Error parsing file. Please ensure it is a valid Excel or CSV file.');
+          console.error(err);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // Configure Columns & Tag Chips
+    function setupConfiguration() {
+      // Auto-detect phone column in background
+      let autoSelectedPhone = '';
+      const phoneKeywords = ['phone', 'mobile', 'contact', 'cel', 'number', 'tel', 'cp'];
+
+      // 1. Search headers for matching keywords
+      for (const h of headers) {
+        const lowerH = h.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (phoneKeywords.some(keyword => lowerH.includes(keyword))) {
+          autoSelectedPhone = h;
+          break;
+        }
+      }
+
+      // 2. Fallback strategy: pick second column if present, otherwise first column
+      if (!autoSelectedPhone) {
+        autoSelectedPhone = headers.length > 1 ? headers[1] : headers[0];
+      }
+
+      phoneColumn = autoSelectedPhone;
+
+      // Render Dynamic Tag Chips
+      tagChipsContainer.innerHTML = '';
+      headers.forEach(header => {
+        // Exclude PolicyNumber and Amount tags
+        const lowerHeader = header.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (lowerHeader.includes('policynumber') || lowerHeader.includes('policy') || lowerHeader.includes('amount')) {
+          return;
+        }
+
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 border border-slate-200 text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors flex items-center space-x-1';
+        chip.innerHTML = `<span>+ {${header}}</span>`;
+        chip.addEventListener('click', () => insertTag(`{${header}}`));
+        tagChipsContainer.appendChild(chip);
+      });
+
+      // Initialize metrics with default template text
+      updateTemplateMetrics();
+    }
+
+    // Tag Insertion in Textarea
+    function insertTag(tag) {
+      const start = templateArea.selectionStart;
+      const end = templateArea.selectionEnd;
+      const text = templateArea.value;
+      templateArea.value = text.substring(0, start) + tag + text.substring(end);
+      templateArea.focus();
+      templateArea.selectionStart = templateArea.selectionEnd = start + tag.length;
+      updateTemplateMetrics();
+    }
+
+    // Listeners for Template Area
+    templateArea.addEventListener('input', () => {
+      updateTemplateMetrics();
+      renderTable();
+    });
+
+    function updateTemplateMetrics() {
+      const sampleMsg = generateMessageForContact(0);
+      const length = sampleMsg.length;
+      charCounter.innerText = `${length} chars`;
+
+      // Approximate SMS segment logic
+      const segments = length <= 160 ? 1 : Math.ceil(length / 153);
+      segmentCounter.innerText = `${segments} SMS segment${segments > 1 ? 's' : ''}`;
+
+      // Update Live Preview
+      if (parsedData.length > 0) {
+        previewText.innerText = sampleMsg || 'Your message preview will appear here...';
+        const sampleContactName = parsedData[0]['Name'] || parsedData[0]['First Name'] || parsedData[0][headers[0]] || 'Recipient';
+        previewRecipientName.innerText = sampleContactName;
+      }
+    }
+
+    // Message Builder Engine
+    function generateMessageForContact(index) {
+      if (!parsedData[index]) return '';
+      let msg = templateArea.value;
+      const row = parsedData[index];
+
+      headers.forEach(h => {
+        const placeholder = new RegExp(`\\{${h}\\}` , 'gi');
+        msg = msg.replace(placeholder, row[h] !== undefined ? row[h] : '');
+      });
+
+      return msg;
+    }
+
+    // Render Contacts Table
+    function renderTable() {
+      contactsTableBody.innerHTML = '';
+      const query = searchInput.value.toLowerCase();
+
+      let visibleCount = 0;
+
+      parsedData.forEach((row, idx) => {
+        const phone = String(row[phoneColumn] || '').trim();
+        const name = row['Name'] || row['First Name'] || row['FullName'] || row[headers[0]] || `Contact #${idx + 1}`;
+        const status = contactStatuses[idx];
+
+        // Search and Filter Logic
+        if (currentFilter !== 'all' && status !== currentFilter) return;
+        if (query && !name.toLowerCase().includes(query) && !phone.toLowerCase().includes(query)) return;
+
+        visibleCount++;
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-blue-50/60 cursor-pointer transition-colors';
+        tr.onclick = () => triggerSms(idx);
+
+        // Status Badge Styling
+        let statusBadge = '';
+        if (status === 'sent') {
+          statusBadge = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800"><i data-lucide="check" class="w-3 h-3 mr-1"></i> Sent</span>`;
+        } else if (status === 'skipped') {
+          statusBadge = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">Skipped</span>`;
+        } else {
+          statusBadge = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Unsent</span>`;
+        }
+
+        tr.innerHTML = `
+          <td class="p-3 text-slate-400 font-mono text-[11px]">${idx + 1}</td>
+          <td class="p-3 font-semibold text-slate-800">${escapeHtml(name)}</td>
+          <td class="p-3 font-mono text-slate-600">${escapeHtml(phone)}</td>
+          <td class="p-3 text-right">${statusBadge}</td>
+        `;
+        contactsTableBody.appendChild(tr);
+      });
+
+      if (visibleCount === 0) {
+        contactsTableBody.innerHTML = `
+          <tr>
+            <td colspan="4" class="p-6 text-center text-slate-400 italic">No matching contacts found.</td>
+          </tr>
+        `;
+      }
+
+      lucide.createIcons();
+      updateStickyBar();
+    }
+
+    // Send SMS Handler (Trigger iOS SMS Deep Link)
+    window.triggerSms = function(index) {
+      if (!parsedData[index]) return;
+
+      const rawPhone = String(parsedData[index][phoneColumn] || '').replace(/[^0-9+]/g, '');
+      const message = generateMessageForContact(index);
+
+      if (!rawPhone) {
+        alert('Phone number is missing or invalid for this recipient.');
+        return;
+      }
+
+      // Encode SMS URI for iOS compatibility
+      // Standard iOS format: sms:PHONE_NUMBER&body=ENCODED_TEXT
+      const encodedMsg = encodeURIComponent(message);
+      const smsUrl = `sms:${rawPhone}&body=${encodedMsg}`;
+
+      // Mark as sent in state
+      contactStatuses[index] = 'sent';
+      renderTable();
+
+      // Open Native Messaging App
+      window.location.href = smsUrl;
+    };
+
+    // Sticky Bottom Quick-Bar Controller
+    function updateStickyBar() {
+      const unsentIndexes = Object.keys(contactStatuses).filter(i => contactStatuses[i] === 'unsent');
+      const totalCount = parsedData.length;
+      const sentCount = Object.values(contactStatuses).filter(s => s === 'sent').length;
+
+      barProgress.innerText = `${sentCount} of ${totalCount} sent`;
+
+      if (unsentIndexes.length > 0) {
+        activeIndexForSend = parseInt(unsentIndexes[0]);
+        const nextContact = parsedData[activeIndexForSend];
+        const name = nextContact['Name'] || nextContact['First Name'] || nextContact[headers[0]] || `Contact #${activeIndexForSend + 1}`;
+        
+        barNextName.innerText = name;
+        stickyBottomBar.classList.remove('translate-y-full');
+      } else if (totalCount > 0) {
+        barNextName.innerText = 'All Messages Sent! 🎉';
+        barSendBtn.disabled = true;
+        barSendBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        stickyBottomBar.classList.remove('translate-y-full');
+      } else {
+        stickyBottomBar.classList.add('translate-y-full');
+      }
+    }
+
+    barSendBtn.addEventListener('click', () => {
+      if (activeIndexForSend >= 0) {
+        triggerSms(activeIndexForSend);
+      }
+    });
+
+    // Search and Filter Listeners
+    searchInput.addEventListener('input', renderTable);
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        filterBtns.forEach(b => {
+          b.classList.remove('bg-blue-600', 'text-white');
+          b.classList.add('bg-slate-100', 'text-slate-600');
+        });
+        btn.classList.remove('bg-slate-100', 'text-slate-600');
+        btn.classList.add('bg-blue-600', 'text-white');
+
+        currentFilter = btn.getAttribute('data-filter');
+        renderTable();
+      });
+    });
+
+    // Export Processed Contacts Log
+    exportCsvBtn.addEventListener('click', () => {
+      if (parsedData.length === 0) return;
+
+      const exportData = parsedData.map((row, idx) => ({
+        ...row,
+        'SMS_Status': contactStatuses[idx] || 'unsent',
+        'SMS_Body_Sent': generateMessageForContact(idx)
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(exportData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'SMS_Log');
+
+      XLSX.writeFile(workbook, `SMS_Dispatch_Log_${new Date().toISOString().slice(0,10)}.xlsx`);
+    });
+
+    // Reset Application State
+    function resetApp() {
+      parsedData = [];
+      headers = [];
+      contactStatuses = {};
+      fileInput.value = '';
+
+      dropZone.classList.remove('hidden');
+      fileSummary.classList.add('hidden');
+      fileStatusBadge.classList.add('hidden');
+      configSection.classList.add('hidden');
+      dispatcherSection.classList.add('hidden');
+      stickyBottomBar.classList.add('translate-y-full');
+    }
+
+    // Helper: Escape HTML
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+  </script>
+</body>
+</html>
